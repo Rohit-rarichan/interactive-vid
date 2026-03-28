@@ -1,6 +1,7 @@
 // server.js
 // Accepts tweet JSON → Gemini writes debate script → Veo generates video
 
+import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
 import { execFile } from 'child_process';
@@ -14,6 +15,7 @@ import path from 'path';
 
 const exec = promisify(execFile);
 const __dirname = dirname(fileURLToPath(import.meta.url));
+const FFMPEG = 'C:\\Users\\admin\\AppData\\Local\\Microsoft\\WinGet\\Packages\\Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe\\ffmpeg-8.1-full_build\\bin\\ffmpeg.exe';
 
 const app = express();
 app.use(cors());
@@ -98,6 +100,33 @@ app.get('/api/session/:sessionId', (req, res) => {
   const session = db[req.params.sessionId];
   if (!session) return res.status(404).json({ error: 'Not found' });
   res.json(session);
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// POST /api/ask
+// Body: { sessionId, question, speakerIndex }
+// Returns: { videoUrl, script }
+// ─────────────────────────────────────────────────────────────────────────────
+app.post('/api/ask', async (req, res) => {
+  const { sessionId, question, speakerIndex = 0 } = req.body;
+  if (!sessionId || !question) return res.status(400).json({ error: 'sessionId and question required' });
+
+  const db = loadDB();
+  const session = db[sessionId];
+  if (!session) return res.status(404).json({ error: 'Session not found' });
+
+  try {
+    const idx = Math.max(0, Math.min(1, speakerIndex));
+    console.log(`[server] viewer question for speaker ${idx}: "${question}"`);
+    const { script } = await buildAnswerScript(session.tweetData, question, idx);
+    console.log(`[server] answer script ready — ${script.length} lines`);
+    const videoUrl = await generateResponseVideo(script, session.povs, idx);
+    console.log(`[server] answer video ready: ${videoUrl}`);
+    res.json({ videoUrl, script });
+  } catch (err) {
+    console.error('[ask]', err.message);
+    res.status(500).json({ error: err.message });
+  }
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -244,10 +273,10 @@ function buildLinePrompt(speakerIndex, line) {
 
 // Burns a lower-third caption onto a video clip using ffmpeg
 async function burnCaption(inputPath, chyronText, outputPath) {
-  const safeText = chyronText.replace(/'/g, "\\'").replace(/:/g, '\\:');
-  await exec('ffmpeg', [
+  const safeText = chyronText.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/:/g, '\\:').replace(/,/g, '\\,');
+  await exec(FFMPEG, [
     '-i', inputPath,
-    '-vf', `drawbox=x=0:y=ih-90:w=iw:h=90:color=black@0.75:t=fill,drawtext=fontsize=28:fontcolor=white:x=30:y=h-62:text='${safeText}'`,
+    '-vf', `drawbox=x=0:y=ih-90:w=iw:h=90:color=black@0.75:t=fill,drawtext=fontfile='C\\:/Windows/Fonts/arial.ttf':fontsize=28:fontcolor=white:x=30:y=h-62:text='${safeText}'`,
     '-codec:a', 'copy',
     '-y', outputPath,
   ]);
@@ -259,7 +288,9 @@ async function startClip(prompt, imageData) {
     ? { prompt, image: { bytesBase64Encoded: imageData.data, mimeType: imageData.mimeType } }
     : { prompt };
   const res = await fetch(
-    `${GEMINI_URL}/models/veo-3.0-fast-generate-001:predictLongRunning?key=${GEMINI_KEY}`,
+    // `${GEMINI_URL}/models/veo-3.0-fast-generate-001:predictLongRunning?key=${GEMINI_KEY}`,
+    // `${GEMINI_URL}/models/veo-2.0-flash-001:predictLongRunning?key=${GEMINI_KEY}`,
+    `${GEMINI_URL}/models/veo-3.1-generate-preview:predictLongRunning?key=${GEMINI_KEY}`,
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -282,13 +313,17 @@ async function pollClip(opName) {
     const pollRes = await fetch(`${GEMINI_URL}/${opName}?key=${GEMINI_KEY}`);
     const pollData = await pollRes.json();
     if (pollData.done) {
+      console.log('[veo] poll done, raw:', JSON.stringify(pollData).slice(0, 500));
       const response = pollData.response?.generateVideoResponse;
       if (response?.raiMediaFilteredCount > 0) {
         console.warn(`[veo] clip filtered, skipping: ${opName}`);
         return null;
       }
       const uri = response?.generatedSamples?.[0]?.video?.uri;
-      if (!uri) throw new Error('Veo no URL: ' + JSON.stringify(response).slice(0, 300));
+      if (!uri) {
+        console.warn('[veo] no URI in response, skipping:', JSON.stringify(response ?? null).slice(0, 300));
+        return null;
+      }
       return `${uri}&key=${GEMINI_KEY}`;
     }
   }
@@ -374,9 +409,100 @@ async function generateFullVideo(script, povs) {
   const concatFile = path.join(clipsDir, `${id}_concat.txt`);
   writeFileSync(concatFile, clipPaths.map(p => `file '${p}'`).join('\n'));
   const outputPath = path.join(clipsDir, `${id}_final.mp4`);
-  await exec('ffmpeg', ['-f', 'concat', '-safe', '0', '-i', concatFile, '-c', 'copy', outputPath]);
+  await exec(FFMPEG, ['-f', 'concat', '-safe', '0', '-i', concatFile, '-c', 'copy', outputPath]);
   console.log(`[veo] stitched into ${id}_final.mp4`);
 
+  return `/clips/${id}_final.mp4`;
+}
+
+async function buildAnswerScript(tweetData, question, speakerIndex) {
+  const speaker = SPEAKERS[speakerIndex] ?? SPEAKERS[0];
+  const viewpoint = speakerIndex === 0 ? tweetData.viewpoint_a : tweetData.viewpoint_b;
+  const posts = speakerIndex === 0 ? tweetData.postsA : tweetData.postsB;
+  const context = posts.map(p => `"${p.text}" — @${p.author.username}`).join('\n') || '(no context)';
+
+  const prompt = `You are a CNN debate producer. A pundit is live on air and a viewer just asked them a direct question.
+
+PUNDIT: "${speaker.name}", defending: "${viewpoint?.label}"
+
+THEIR ARGUMENTS:
+${context}
+
+VIEWER QUESTION: "${question}"
+
+Rules:
+- Exactly 3 lines from ${speaker.name} only — a direct focused answer
+- Each line strictly under 15 words — punchy, natural spoken TV style
+- Stay in character, draw on their actual position
+- No filler openers ("Well,", "Look,", "Great question", "I think")
+- Last line feels conclusive
+
+Respond in this exact JSON format:
+{
+  "script": [
+    { "speaker": "${speaker.name}", "line": "what they say" }
+  ]
+}
+
+Output ONLY valid JSON, nothing else.`;
+
+  const res = await gemini(prompt, 0.8, 1500);
+  const text = res.replace(/\`\`\`json\n?|\`\`\`/g, '').trim();
+  try {
+    return JSON.parse(text);
+  } catch (e) {
+    throw new Error('Gemini invalid JSON for answer: ' + text.slice(0, 200));
+  }
+}
+
+// Lean video for single-speaker responses — 1 char image, max 3 clips (~24s hard cap)
+async function generateResponseVideo(script, povs, speakerIndex) {
+  const clipsDir = path.join(__dirname, 'clips');
+  mkdirSync(clipsDir, { recursive: true });
+  const id = randomUUID();
+
+  const pov = povs[speakerIndex];
+  const speakerName = SPEAKERS[speakerIndex]?.name ?? pov?.name;
+  const chyron = `${speakerName}  |  ${pov?.stance ?? ''}`;
+
+  const jobs = [];
+  for (const { line } of script) {
+    for (const chunk of chunkLine(line)) {
+      if (jobs.length >= 3) break;
+      jobs.push({ chunk });
+    }
+    if (jobs.length >= 3) break;
+  }
+  if (jobs.length === 0) throw new Error('Answer script produced no valid lines');
+  console.log(`[veo] generating ${jobs.length} response clips for speaker ${speakerIndex}`);
+
+  const charImage = await generateCharacterImage(speakerIndex).catch(e => {
+    console.warn('[nano-banana] char failed:', e.message); return null;
+  });
+
+  const opNames = await Promise.all(
+    jobs.map(() => startClip(buildLinePrompt(speakerIndex), charImage))
+  );
+  const remoteUrls = await Promise.all(opNames.map(pollClip));
+
+  const validUrls = remoteUrls.filter(Boolean);
+  if (validUrls.length === 0) throw new Error('All response clips were filtered by safety checks');
+
+  const clipPaths = await Promise.all(
+    validUrls.map(async (url, i) => {
+      const raw = path.join(clipsDir, `${id}_${i}_raw.mp4`);
+      const captioned = path.join(clipsDir, `${id}_${i}.mp4`);
+      await downloadClip(url, raw);
+      await burnCaption(raw, chyron, captioned);
+      return captioned;
+    })
+  );
+
+  const concatFile = path.join(clipsDir, `${id}_concat.txt`);
+  writeFileSync(concatFile, clipPaths.map(p => `file '${p.replace(/\\/g, '/')}'`).join('\n'));
+  const outputPath = path.join(clipsDir, `${id}_final.mp4`);
+  await exec(FFMPEG, ['-f', 'concat', '-safe', '0', '-i', concatFile, '-c', 'copy', outputPath]);
+  console.log(`[veo] response video stitched: ${id}_final.mp4`);
   return `/clips/${id}_final.mp4`;
 }
 

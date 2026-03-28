@@ -275,6 +275,7 @@
       opacity: 0;
       pointer-events: none;
       transition: opacity 0.3s;
+      z-index: 5;
     }
     .regenerating-overlay.visible {
       opacity: 1;
@@ -290,6 +291,127 @@
       color: var(--text3);
       max-width: 300px;
       text-align: center;
+    }
+
+    /* ── Q&A OVERLAY ── */
+    #qa-overlay {
+      position: absolute;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 20;
+      background: rgba(0,0,0,0.82);
+      transition: background 0.3s;
+    }
+    #qa-overlay.qa-playing {
+      background: transparent;
+    }
+
+    /* Listening state */
+    .qa-state {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+      text-align: center;
+    }
+    .qa-state.active { display: flex; }
+
+    .qa-mic-ring {
+      width: 72px;
+      height: 72px;
+      border-radius: 50%;
+      border: 2px solid var(--red);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      animation: mic-pulse 1s ease-in-out infinite;
+      position: relative;
+    }
+    .qa-mic-ring::before {
+      content: '';
+      position: absolute;
+      inset: -8px;
+      border-radius: 50%;
+      border: 1px solid rgba(255,107,91,0.3);
+      animation: mic-pulse 1s ease-in-out infinite 0.2s;
+    }
+    @keyframes mic-pulse {
+      0%,100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.08); opacity: 0.7; }
+    }
+    .qa-mic-icon {
+      width: 28px;
+      height: 28px;
+      color: var(--red);
+    }
+    .qa-speaker-label {
+      font-family: 'Syne', sans-serif;
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .qa-hint {
+      font-size: 12px;
+      color: var(--text3);
+    }
+    .qa-transcript {
+      font-size: 13px;
+      color: var(--accent);
+      max-width: 340px;
+      min-height: 20px;
+      font-style: italic;
+    }
+
+    /* Generating state */
+    #qa-generating {
+      gap: 14px;
+    }
+    .qa-gen-label {
+      font-family: 'Syne', sans-serif;
+      font-size: 15px;
+      color: var(--text2);
+    }
+    .qa-gen-question {
+      font-size: 12px;
+      color: var(--text3);
+      max-width: 300px;
+      text-align: center;
+      font-style: italic;
+    }
+
+    /* Response video */
+    #qa-video {
+      display: none;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      position: absolute;
+      inset: 0;
+    }
+    #qa-overlay.qa-playing #qa-video { display: block; }
+
+    /* Space bar hint */
+    .space-hint {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 11px;
+      color: var(--text3);
+      margin-top: -8px;
+    }
+    .space-key {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 2px 10px;
+      background: var(--bg3);
+      border: 1px solid var(--border2);
+      border-radius: 4px;
+      font-size: 10px;
+      color: var(--text2);
+      font-family: monospace;
     }
 
     /* Script panel */
@@ -320,6 +442,9 @@
       padding: 6px 16px;
       font-size: 13px;
       line-height: 1.5;
+    }
+    .script-line.active-line {
+      background: rgba(212,245,60,0.05);
     }
     .script-speaker {
       font-weight: 500;
@@ -425,6 +550,8 @@
     <!-- Video -->
     <div class="video-wrap">
       <video id="debate-video" controls></video>
+
+      <!-- Redirect regenerating overlay -->
       <div class="regenerating-overlay" id="regen-overlay">
         <div class="loading-dots">
           <span style="--d:0s"></span>
@@ -434,6 +561,44 @@
         <div class="regen-label">Generating new video...</div>
         <div class="regen-topic" id="regen-topic"></div>
       </div>
+
+      <!-- Q&A overlay -->
+      <div id="qa-overlay">
+        <!-- Listening state -->
+        <div class="qa-state" id="qa-listening">
+          <div class="qa-mic-ring">
+            <svg class="qa-mic-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="9" y="2" width="6" height="11" rx="3"/>
+              <path d="M5 10a7 7 0 0 0 14 0"/>
+              <line x1="12" y1="19" x2="12" y2="23"/>
+              <line x1="8" y1="23" x2="16" y2="23"/>
+            </svg>
+          </div>
+          <div class="qa-speaker-label" id="qa-speaker-name">Listening...</div>
+          <div class="qa-transcript" id="qa-transcript"></div>
+          <div class="qa-hint">Release Space to ask</div>
+        </div>
+
+        <!-- Generating state -->
+        <div class="qa-state" id="qa-generating">
+          <div class="loading-dots">
+            <span style="--d:0s"></span>
+            <span style="--d:0.18s"></span>
+            <span style="--d:0.36s"></span>
+          </div>
+          <div class="qa-gen-label">Generating response...</div>
+          <div class="qa-gen-question" id="qa-gen-question"></div>
+        </div>
+
+        <!-- Response video plays here -->
+        <video id="qa-video" playsinline></video>
+      </div>
+    </div>
+
+    <!-- Space bar hint -->
+    <div class="space-hint" id="space-hint" style="display:none;">
+      <span class="space-key">SPACE</span>
+      Hold to ask a question to the active speaker
     </div>
 
     <!-- Debate script -->
@@ -460,6 +625,15 @@
 <script>
   const API = 'http://localhost:3001';
   let sessionId = null;
+  let currentScript = [];
+  let currentPovs = [];
+
+  // Q&A state
+  let qaActive = false;
+  let pausedAt = 0;
+  let recognition = null;
+  let transcribedQuestion = '';
+  let spaceHeld = false;
 
   // ── Start a new debate ───────────────────────────────────────────────────
 
@@ -471,7 +645,6 @@
     setStep('step-scrape', 'active');
 
     try {
-      // Small delay so user sees each step
       await delay(800);
       setStep('step-scrape', 'done');
       setStep('step-gemini', 'active');
@@ -491,6 +664,8 @@
       if (!res.ok) throw new Error(data.error);
 
       sessionId = data.sessionId;
+      currentScript = data.script;
+      currentPovs = data.povs;
       setStep('step-veo', 'done');
 
       showDebate(topic, data);
@@ -509,12 +684,10 @@
     document.getElementById('redirect-input').value = '';
     document.getElementById('redirect-btn').disabled = true;
 
-    // Show regenerating overlay on top of current video (video keeps playing)
     const overlay = document.getElementById('regen-overlay');
     document.getElementById('regen-topic').textContent = `"${input}"`;
     overlay.classList.add('visible');
 
-    // Add to history chips immediately
     addHistoryChip(input);
 
     try {
@@ -526,12 +699,13 @@
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
 
-      // Swap in new video
+      currentScript = data.script;
+      currentPovs = data.povs;
+
       const video = document.getElementById('debate-video');
       video.src = data.videoUrl;
       video.play();
 
-      // Update script
       renderScript(data.script);
       renderPOVs(data.povs);
 
@@ -543,6 +717,159 @@
     }
   }
 
+  // ── Q&A: Space bar hold to ask ───────────────────────────────────────────
+
+  document.addEventListener('keydown', (e) => {
+    if (e.code !== 'Space') return;
+    if (e.target.tagName === 'INPUT') return;
+    if (!sessionId || qaActive || spaceHeld) return;
+    e.preventDefault();
+    spaceHeld = true;
+    startListening();
+  });
+
+  document.addEventListener('keyup', (e) => {
+    if (e.code !== 'Space') return;
+    if (e.target.tagName === 'INPUT') return;
+    if (!spaceHeld) return;
+    e.preventDefault();
+    spaceHeld = false;
+    stopListeningAndAsk();
+  });
+
+  function startListening() {
+    const video = document.getElementById('debate-video');
+    pausedAt = video.currentTime;
+    video.pause();
+    qaActive = true;
+    transcribedQuestion = '';
+
+    // Determine which speaker is active right now
+    const clipIndex = Math.floor(pausedAt / 8);
+    const line = currentScript[Math.min(clipIndex, currentScript.length - 1)];
+    const speakerName = line ? line.speaker : (currentPovs[0]?.name || 'Speaker');
+    document.getElementById('qa-speaker-name').textContent = `Ask ${speakerName}`;
+    document.getElementById('qa-transcript').textContent = '';
+
+    showQAState('listening');
+
+    // Start speech recognition
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) {
+      document.getElementById('qa-transcript').textContent = '(voice not supported in this browser)';
+      return;
+    }
+    recognition = new SR();
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    recognition.lang = 'en-US';
+    recognition.onresult = (e) => {
+      transcribedQuestion = Array.from(e.results).map(r => r[0].transcript).join(' ').trim();
+      document.getElementById('qa-transcript').textContent = `"${transcribedQuestion}"`;
+    };
+    recognition.onerror = () => {};
+    recognition.start();
+  }
+
+  async function stopListeningAndAsk() {
+    if (!qaActive) return;
+
+    if (recognition) {
+      recognition.stop();
+      recognition = null;
+    }
+
+    if (!transcribedQuestion.trim()) {
+      closeQA();
+      document.getElementById('debate-video').currentTime = pausedAt;
+      document.getElementById('debate-video').play();
+      return;
+    }
+
+    // Determine speaker index
+    const clipIndex = Math.floor(pausedAt / 8);
+    const line = currentScript[Math.min(clipIndex, currentScript.length - 1)];
+    let speakerIndex = 0;
+    if (line) {
+      const idx = currentPovs.findIndex(p => p.name === line.speaker);
+      speakerIndex = idx >= 0 ? idx : 0;
+    }
+
+    document.getElementById('qa-gen-question').textContent = `"${transcribedQuestion}"`;
+    showQAState('generating');
+
+    try {
+      const res = await fetch(`${API}/api/ask`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionId, question: transcribedQuestion, speakerIndex }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+
+      const qaVideo = document.getElementById('qa-video');
+      qaVideo.src = data.videoUrl;
+      showQAState('playing');
+      qaVideo.play();
+      qaVideo.onended = () => {
+        closeQA();
+        const debateVideo = document.getElementById('debate-video');
+        debateVideo.currentTime = pausedAt;
+        debateVideo.play();
+      };
+    } catch (err) {
+      alert(`Error: ${err.message}`);
+      closeQA();
+      document.getElementById('debate-video').currentTime = pausedAt;
+      document.getElementById('debate-video').play();
+    }
+  }
+
+  function showQAState(state) {
+    const overlay = document.getElementById('qa-overlay');
+    overlay.style.display = 'flex';
+    overlay.className = '';
+
+    document.getElementById('qa-listening').classList.remove('active');
+    document.getElementById('qa-generating').classList.remove('active');
+    document.getElementById('qa-video').style.display = 'none';
+
+    if (state === 'listening') {
+      overlay.style.background = 'rgba(0,0,0,0.82)';
+      document.getElementById('qa-listening').classList.add('active');
+    } else if (state === 'generating') {
+      overlay.style.background = 'rgba(0,0,0,0.82)';
+      document.getElementById('qa-generating').classList.add('active');
+    } else if (state === 'playing') {
+      overlay.className = 'qa-playing';
+      overlay.style.background = 'transparent';
+      document.getElementById('qa-video').style.display = 'block';
+    }
+  }
+
+  function closeQA() {
+    const overlay = document.getElementById('qa-overlay');
+    overlay.style.display = 'none';
+    overlay.className = '';
+    document.getElementById('qa-video').src = '';
+    document.getElementById('qa-listening').classList.remove('active');
+    document.getElementById('qa-generating').classList.remove('active');
+    qaActive = false;
+    transcribedQuestion = '';
+  }
+
+  // ── Script line highlight based on video time ────────────────────────────
+
+  document.addEventListener('DOMContentLoaded', () => {
+    const debateVideo = document.getElementById('debate-video');
+    debateVideo.addEventListener('timeupdate', () => {
+      const clipIndex = Math.floor(debateVideo.currentTime / 8);
+      document.querySelectorAll('.script-line').forEach((el, i) => {
+        el.classList.toggle('active-line', i === clipIndex);
+      });
+    });
+  });
+
   // ── UI helpers ───────────────────────────────────────────────────────────
 
   function showStart() {
@@ -550,13 +877,13 @@
     document.getElementById('loading').style.display = 'none';
     document.getElementById('debate-screen').style.display = 'none';
     document.getElementById('live-badge').classList.remove('visible');
+    document.getElementById('space-hint').style.display = 'none';
   }
 
   function showLoading() {
     document.getElementById('start-screen').style.display = 'none';
     document.getElementById('loading').style.display = 'flex';
     document.getElementById('debate-screen').style.display = 'none';
-    // Reset steps
     ['step-scrape','step-gemini','step-veo'].forEach(id => {
       document.getElementById(id).className = 'step';
     });
@@ -567,6 +894,7 @@
     document.getElementById('loading').style.display = 'none';
     document.getElementById('debate-screen').style.display = 'flex';
     document.getElementById('live-badge').classList.add('visible');
+    document.getElementById('space-hint').style.display = 'flex';
 
     document.getElementById('debate-topic').textContent = topic;
     document.getElementById('debate-video').src = data.videoUrl;
@@ -580,7 +908,6 @@
     if (!viewpoints) return;
     document.getElementById('side-a-viewpoint').textContent = viewpoints.a?.label || '';
     document.getElementById('side-b-viewpoint').textContent = viewpoints.b?.label || '';
-    // Use the POV stances for the quick explanation
     document.getElementById('side-a-stance').textContent = povs[0]?.stance || '';
     document.getElementById('side-b-stance').textContent = povs[1]?.stance || '';
   }
@@ -615,7 +942,6 @@
 
   function delay(ms) { return new Promise(r => setTimeout(r, ms)); }
 
-  // Allow Enter key on inputs
   document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('topic-input').addEventListener('keydown', e => {
       if (e.key === 'Enter') startDebate();
