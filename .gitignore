@@ -1,0 +1,10 @@
+node_modules/
+.env
+clips/
+sessions.json
+
+# Test artifacts
+test-blank.mp4
+test-caption-*.mp4
+test-character-*.jpeg
+test-character-*.png

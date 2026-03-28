@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Debate Panel</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@500;700&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet"/>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0c0c0e;
+      --bg2: #141417;
+      --bg3: #1c1c20;
+      --border: rgba(255,255,255,0.07);
+      --border2: rgba(255,255,255,0.13);
+      --text: #eeecea;
+      --text2: #8a8784;
+      --text3: #4a4947;
+      --accent: #d4f53c;
+      --blue: #4a9eff;
+      --red: #ff6b5b;
+      --green: #3ddc84;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'DM Sans', sans-serif;
+      font-size: 14px;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+      min-height: 100vh;
+    }
+
+    /* ── HEADER ── */
+    header {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 18px 28px;
+      border-bottom: 1px solid var(--border);
+    }
+    .logo {
+      font-family: 'Syne', sans-serif;
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--accent);
+      letter-spacing: -0.02em;
+    }
+    .live-badge {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--red);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      opacity: 0;
+      transition: opacity 0.3s;
+    }
+    .live-badge.visible { opacity: 1; }
+    .live-dot {
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      background: var(--red);
+      animation: blink 1.2s ease-in-out infinite;
+    }
+    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+    /* ── MAIN LAYOUT ── */
+    main {
+      max-width: 1000px;
+      margin: 0 auto;
+      padding: 32px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    /* ── START SCREEN ── */
+    #start-screen {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 20px;
+      padding: 80px 20px;
+      text-align: center;
+    }
+    #start-screen h1 {
+      font-family: 'Syne', sans-serif;
+      font-size: 36px;
+      font-weight: 700;
+      letter-spacing: -0.03em;
+    }
+    #start-screen p {
+      color: var(--text2);
+      max-width: 400px;
+      font-size: 15px;
+    }
+    .topic-input-row {
+      display: flex;
+      gap: 10px;
+      width: 100%;
+      max-width: 520px;
+    }
+    input[type="text"] {
+      flex: 1;
+      padding: 12px 16px;
+      background: var(--bg2);
+      border: 1px solid var(--border2);
+      border-radius: 10px;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 14px;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+    input[type="text"]:focus { border-color: var(--accent); }
+    input[type="text"]::placeholder { color: var(--text3); }
+
+    button.primary {
+      padding: 12px 22px;
+      background: var(--accent);
+      color: #000;
+      border: none;
+      border-radius: 10px;
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: opacity 0.15s;
+    }
+    button.primary:hover { opacity: 0.88; }
+    button.primary:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    /* ── LOADING STATE ── */
+    #loading {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+      padding: 80px 20px;
+      text-align: center;
+    }
+    .loading-dots {
+      display: flex;
+      gap: 7px;
+    }
+    .loading-dots span {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: var(--accent);
+      animation: pulse 1.3s ease-in-out var(--d, 0s) infinite;
+    }
+    @keyframes pulse { 0%,100%{opacity:.2;transform:scale(.7)} 50%{opacity:1;transform:scale(1.3)} }
+    .loading-label {
+      font-family: 'Syne', sans-serif;
+      font-size: 16px;
+      color: var(--text2);
+    }
+    .loading-steps {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--text3);
+    }
+    .loading-steps .step.active { color: var(--accent); }
+    .loading-steps .step.done { color: var(--green); }
+
+    /* ── DEBATE SCREEN ── */
+    #debate-screen { display: none; flex-direction: column; gap: 20px; }
+
+    /* Topic bar */
+    .topic-bar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .topic-label {
+      font-family: 'Syne', sans-serif;
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .pov-pills {
+      display: flex;
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+    .pov-pill {
+      font-size: 11px;
+      padding: 3px 10px;
+      border-radius: 20px;
+      font-weight: 500;
+      border: 1px solid;
+    }
+    .pov-pill.blue  { background: rgba(74,158,255,0.1); color: #4a9eff; border-color: rgba(74,158,255,0.2); }
+    .pov-pill.red   { background: rgba(255,107,91,0.1); color: #ff6b5b; border-color: rgba(255,107,91,0.2); }
+    .pov-pill.green { background: rgba(61,220,132,0.1); color: #3ddc84; border-color: rgba(61,220,132,0.2); }
+
+    /* ── SIDES PANEL ── */
+    .sides-panel {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+    .side-card {
+      background: var(--bg2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .side-card.side-a { border-left: 3px solid var(--blue); }
+    .side-card.side-b { border-left: 3px solid var(--red); }
+    .side-label {
+      font-size: 10px;
+      font-weight: 500;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text3);
+      margin-bottom: 2px;
+    }
+    .side-card.side-a .side-label { color: var(--blue); }
+    .side-card.side-b .side-label { color: var(--red); }
+    .side-viewpoint {
+      font-family: 'Syne', sans-serif;
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text);
+      line-height: 1.3;
+    }
+    .side-stance {
+      font-size: 12px;
+      color: var(--text2);
+      line-height: 1.5;
+      margin-top: 2px;
+    }
+
+    /* Video area */
+    .video-wrap {
+      position: relative;
+      background: #000;
+      border-radius: 14px;
+      overflow: hidden;
+      aspect-ratio: 16/9;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid var(--border);
+    }
+    #debate-video {
+      width: 100%;
+      height: 100%;
+      display: block;
+      object-fit: cover;
+    }
+    .regenerating-overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(12,12,14,0.88);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.3s;
+    }
+    .regenerating-overlay.visible {
+      opacity: 1;
+      pointer-events: all;
+    }
+    .regen-label {
+      font-family: 'Syne', sans-serif;
+      font-size: 15px;
+      color: var(--text2);
+    }
+    .regen-topic {
+      font-size: 13px;
+      color: var(--text3);
+      max-width: 300px;
+      text-align: center;
+    }
+
+    /* Script panel */
+    .script-panel {
+      background: var(--bg2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    .script-header {
+      padding: 10px 16px;
+      border-bottom: 1px solid var(--border);
+      font-size: 11px;
+      font-weight: 500;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--text3);
+    }
+    .script-lines {
+      padding: 12px 0;
+      max-height: 180px;
+      overflow-y: auto;
+    }
+    .script-line {
+      display: grid;
+      grid-template-columns: 140px 1fr;
+      gap: 12px;
+      padding: 6px 16px;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    .script-speaker {
+      font-weight: 500;
+      color: var(--text2);
+      text-align: right;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .script-text { color: var(--text); }
+
+    /* Redirect input */
+    .redirect-section {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .redirect-label {
+      font-size: 12px;
+      color: var(--text3);
+    }
+    .redirect-label span { color: var(--text2); }
+    .redirect-row {
+      display: flex;
+      gap: 10px;
+    }
+
+    /* History chips */
+    .history-chips {
+      display: flex;
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+    .history-chip {
+      font-size: 11px;
+      padding: 3px 10px;
+      border-radius: 20px;
+      background: var(--bg3);
+      border: 1px solid var(--border);
+      color: var(--text3);
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <span class="logo">DEBATEPANEL</span>
+  <div class="live-badge" id="live-badge">
+    <div class="live-dot"></div>
+    Live
+  </div>
+</header>
+
+<main>
+
+  <!-- START SCREEN -->
+  <div id="start-screen">
+    <h1>What's the debate today?</h1>
+    <p>Enter any topic. We'll scrape real tweets, find opposing POVs, and generate a live news panel video.</p>
+    <div class="topic-input-row">
+      <input type="text" id="topic-input" placeholder="e.g. US-China trade war, climate policy, AI regulation..." />
+      <button class="primary" id="start-btn" onclick="startDebate()">Generate</button>
+    </div>
+  </div>
+
+  <!-- LOADING SCREEN -->
+  <div id="loading">
+    <div class="loading-dots">
+      <span style="--d:0s"></span>
+      <span style="--d:0.18s"></span>
+      <span style="--d:0.36s"></span>
+    </div>
+    <div class="loading-label" id="loading-label">Scraping tweets...</div>
+    <div class="loading-steps">
+      <div class="step" id="step-scrape">1. Scraping tweets</div>
+      <div class="step" id="step-gemini">2. Gemini writing debate script</div>
+      <div class="step" id="step-veo">3. Veo generating video (1-2 min)</div>
+    </div>
+  </div>
+
+  <!-- DEBATE SCREEN -->
+  <div id="debate-screen">
+    <!-- Topic + POV pills -->
+    <div class="topic-bar">
+      <span class="topic-label" id="debate-topic"></span>
+      <div class="pov-pills" id="pov-pills"></div>
+    </div>
+
+    <!-- Two sides -->
+    <div class="sides-panel" id="sides-panel">
+      <div class="side-card side-a">
+        <div class="side-label">Side A</div>
+        <div class="side-viewpoint" id="side-a-viewpoint"></div>
+        <div class="side-stance" id="side-a-stance"></div>
+      </div>
+      <div class="side-card side-b">
+        <div class="side-label">Side B</div>
+        <div class="side-viewpoint" id="side-b-viewpoint"></div>
+        <div class="side-stance" id="side-b-stance"></div>
+      </div>
+    </div>
+
+    <!-- Video -->
+    <div class="video-wrap">
+      <video id="debate-video" controls></video>
+      <div class="regenerating-overlay" id="regen-overlay">
+        <div class="loading-dots">
+          <span style="--d:0s"></span>
+          <span style="--d:0.18s"></span>
+          <span style="--d:0.36s"></span>
+        </div>
+        <div class="regen-label">Generating new video...</div>
+        <div class="regen-topic" id="regen-topic"></div>
+      </div>
+    </div>
+
+    <!-- Debate script -->
+    <div class="script-panel">
+      <div class="script-header">Current debate script</div>
+      <div class="script-lines" id="script-lines"></div>
+    </div>
+
+    <!-- Redirect input -->
+    <div class="redirect-section">
+      <div class="redirect-label">
+        <span>Redirect the conversation</span> — type a new direction and the panel will debate it
+      </div>
+      <div class="redirect-row">
+        <input type="text" id="redirect-input" placeholder="e.g. now argue about the economic impact..." />
+        <button class="primary" id="redirect-btn" onclick="redirectDebate()">Redirect</button>
+      </div>
+      <div class="history-chips" id="history-chips"></div>
+    </div>
+  </div>
+
+</main>
+
+<script>
+  const API = 'http://localhost:3001';
+  let sessionId = null;
+
+  // ── Start a new debate ───────────────────────────────────────────────────
+
+  async function startDebate() {
+    const topic = document.getElementById('topic-input').value.trim();
+    if (!topic) return;
+
+    showLoading();
+    setStep('step-scrape', 'active');
+
+    try {
+      // Small delay so user sees each step
+      await delay(800);
+      setStep('step-scrape', 'done');
+      setStep('step-gemini', 'active');
+      document.getElementById('loading-label').textContent = 'Writing debate script...';
+
+      await delay(600);
+      setStep('step-gemini', 'done');
+      setStep('step-veo', 'active');
+      document.getElementById('loading-label').textContent = 'Generating video (1-2 min)...';
+
+      const res = await fetch(`${API}/api/start`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tweetData: window.__tweetData || { viewpoint_a: { label: topic }, viewpoint_b: { label: `Against ${topic}` }, postsA: [], postsB: [] } }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+
+      sessionId = data.sessionId;
+      setStep('step-veo', 'done');
+
+      showDebate(topic, data);
+    } catch (err) {
+      alert(`Error: ${err.message}`);
+      showStart();
+    }
+  }
+
+  // ── Redirect the debate ──────────────────────────────────────────────────
+
+  async function redirectDebate() {
+    const input = document.getElementById('redirect-input').value.trim();
+    if (!input || !sessionId) return;
+
+    document.getElementById('redirect-input').value = '';
+    document.getElementById('redirect-btn').disabled = true;
+
+    // Show regenerating overlay on top of current video (video keeps playing)
+    const overlay = document.getElementById('regen-overlay');
+    document.getElementById('regen-topic').textContent = `"${input}"`;
+    overlay.classList.add('visible');
+
+    // Add to history chips immediately
+    addHistoryChip(input);
+
+    try {
+      const res = await fetch(`${API}/api/redirect`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionId, userInput: input }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+
+      // Swap in new video
+      const video = document.getElementById('debate-video');
+      video.src = data.videoUrl;
+      video.play();
+
+      // Update script
+      renderScript(data.script);
+      renderPOVs(data.povs);
+
+    } catch (err) {
+      alert(`Error: ${err.message}`);
+    } finally {
+      overlay.classList.remove('visible');
+      document.getElementById('redirect-btn').disabled = false;
+    }
+  }
+
+  // ── UI helpers ───────────────────────────────────────────────────────────
+
+  function showStart() {
+    document.getElementById('start-screen').style.display = 'flex';
+    document.getElementById('loading').style.display = 'none';
+    document.getElementById('debate-screen').style.display = 'none';
+    document.getElementById('live-badge').classList.remove('visible');
+  }
+
+  function showLoading() {
+    document.getElementById('start-screen').style.display = 'none';
+    document.getElementById('loading').style.display = 'flex';
+    document.getElementById('debate-screen').style.display = 'none';
+    // Reset steps
+    ['step-scrape','step-gemini','step-veo'].forEach(id => {
+      document.getElementById(id).className = 'step';
+    });
+  }
+
+  function showDebate(topic, data) {
+    document.getElementById('start-screen').style.display = 'none';
+    document.getElementById('loading').style.display = 'none';
+    document.getElementById('debate-screen').style.display = 'flex';
+    document.getElementById('live-badge').classList.add('visible');
+
+    document.getElementById('debate-topic').textContent = topic;
+    document.getElementById('debate-video').src = data.videoUrl;
+
+    renderPOVs(data.povs);
+    renderScript(data.script);
+    renderSides(data.viewpoints, data.povs);
+  }
+
+  function renderSides(viewpoints, povs) {
+    if (!viewpoints) return;
+    document.getElementById('side-a-viewpoint').textContent = viewpoints.a?.label || '';
+    document.getElementById('side-b-viewpoint').textContent = viewpoints.b?.label || '';
+    // Use the POV stances for the quick explanation
+    document.getElementById('side-a-stance').textContent = povs[0]?.stance || '';
+    document.getElementById('side-b-stance').textContent = povs[1]?.stance || '';
+  }
+
+  function renderPOVs(povs) {
+    const container = document.getElementById('pov-pills');
+    container.innerHTML = povs.map(p =>
+      `<span class="pov-pill ${p.color || 'blue'}">${p.name}</span>`
+    ).join('');
+  }
+
+  function renderScript(script) {
+    const container = document.getElementById('script-lines');
+    container.innerHTML = script.map(line => `
+      <div class="script-line">
+        <span class="script-speaker">${line.speaker}</span>
+        <span class="script-text">${line.line}</span>
+      </div>
+    `).join('');
+  }
+
+  function addHistoryChip(text) {
+    const chip = document.createElement('div');
+    chip.className = 'history-chip';
+    chip.textContent = text.length > 40 ? text.slice(0, 40) + '...' : text;
+    document.getElementById('history-chips').prepend(chip);
+  }
+
+  function setStep(id, state) {
+    document.getElementById(id).className = `step ${state}`;
+  }
+
+  function delay(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+  // Allow Enter key on inputs
+  document.addEventListener('DOMContentLoaded', () => {
+    document.getElementById('topic-input').addEventListener('keydown', e => {
+      if (e.key === 'Enter') startDebate();
+    });
+    document.getElementById('redirect-input').addEventListener('keydown', e => {
+      if (e.key === 'Enter') redirectDebate();
+    });
+  });
+</script>
+</body>
+</html>
