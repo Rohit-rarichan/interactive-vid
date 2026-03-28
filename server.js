@@ -24,6 +24,8 @@ app.use(express.json());
 const GEMINI_KEY = process.env.GEMINI_API_KEY;
 const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta';
 const DB_FILE = './sessions.json';
+const ELEVENLABS_KEY = process.env.ELEVENLABS_API_KEY;
+const ELEVENLABS_VOICE_ID = 'EXAVITQu4vr4xnSDxMaL'; // Sarah — female voice
 
 function loadDB() {
   if (!existsSync(DB_FILE)) return {};
@@ -120,9 +122,9 @@ app.post('/api/ask', async (req, res) => {
     console.log(`[server] viewer question for speaker ${idx}: "${question}"`);
     const { script } = await buildAnswerScript(session.tweetData, question, idx);
     console.log(`[server] answer script ready — ${script.length} lines`);
-    const videoUrl = await generateResponseVideo(script, session.povs, idx);
-    console.log(`[server] answer video ready: ${videoUrl}`);
-    res.json({ videoUrl, script });
+    const audioUrl = await generateResponseAudio(script);
+    console.log(`[server] answer audio ready: ${audioUrl}`);
+    res.json({ audioUrl, script });
   } catch (err) {
     console.error('[ask]', err.message);
     res.status(500).json({ error: err.message });
@@ -455,55 +457,36 @@ Output ONLY valid JSON, nothing else.`;
   }
 }
 
-// Lean video for single-speaker responses — 1 char image, max 3 clips (~24s hard cap)
-async function generateResponseVideo(script, povs, speakerIndex) {
+async function generateResponseAudio(script) {
+  const text = script.map(l => l.line).join(' ');
+  console.log(`[elevenlabs] generating TTS for: "${text.slice(0, 80)}..."`);
+  const res = await fetch(
+    `https://api.elevenlabs.io/v1/text-to-speech/${ELEVENLABS_VOICE_ID}`,
+    {
+      method: 'POST',
+      headers: {
+        'xi-api-key': ELEVENLABS_KEY,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        text,
+        model_id: 'eleven_multilingual_v2',
+        voice_settings: { stability: 0.5, similarity_boost: 0.75 },
+      }),
+    }
+  );
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err?.detail?.message || `ElevenLabs error ${res.status}`);
+  }
   const clipsDir = path.join(__dirname, 'clips');
   mkdirSync(clipsDir, { recursive: true });
   const id = randomUUID();
-
-  const pov = povs[speakerIndex];
-  const speakerName = SPEAKERS[speakerIndex]?.name ?? pov?.name;
-  const chyron = `${speakerName}  |  ${pov?.stance ?? ''}`;
-
-  const jobs = [];
-  for (const { line } of script) {
-    for (const chunk of chunkLine(line)) {
-      if (jobs.length >= 3) break;
-      jobs.push({ chunk });
-    }
-    if (jobs.length >= 3) break;
-  }
-  if (jobs.length === 0) throw new Error('Answer script produced no valid lines');
-  console.log(`[veo] generating ${jobs.length} response clips for speaker ${speakerIndex}`);
-
-  const charImage = await generateCharacterImage(speakerIndex).catch(e => {
-    console.warn('[nano-banana] char failed:', e.message); return null;
-  });
-
-  const opNames = await Promise.all(
-    jobs.map(() => startClip(buildLinePrompt(speakerIndex), charImage))
-  );
-  const remoteUrls = await Promise.all(opNames.map(pollClip));
-
-  const validUrls = remoteUrls.filter(Boolean);
-  if (validUrls.length === 0) throw new Error('All response clips were filtered by safety checks');
-
-  const clipPaths = await Promise.all(
-    validUrls.map(async (url, i) => {
-      const raw = path.join(clipsDir, `${id}_${i}_raw.mp4`);
-      const captioned = path.join(clipsDir, `${id}_${i}.mp4`);
-      await downloadClip(url, raw);
-      await burnCaption(raw, chyron, captioned);
-      return captioned;
-    })
-  );
-
-  const concatFile = path.join(clipsDir, `${id}_concat.txt`);
-  writeFileSync(concatFile, clipPaths.map(p => `file '${p.replace(/\\/g, '/')}'`).join('\n'));
-  const outputPath = path.join(clipsDir, `${id}_final.mp4`);
-  await exec(FFMPEG, ['-f', 'concat', '-safe', '0', '-i', concatFile, '-c', 'copy', outputPath]);
-  console.log(`[veo] response video stitched: ${id}_final.mp4`);
-  return `/clips/${id}_final.mp4`;
+  const audioPath = path.join(clipsDir, `${id}.mp3`);
+  const buf = await res.arrayBuffer();
+  await writeFile(audioPath, Buffer.from(buf));
+  console.log(`[elevenlabs] audio saved: ${id}.mp3`);
+  return `/clips/${id}.mp3`;
 }
 
 function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }

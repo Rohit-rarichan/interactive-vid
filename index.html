@@ -381,16 +381,34 @@
       font-style: italic;
     }
 
-    /* Response video */
-    #qa-video {
-      display: none;
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      position: absolute;
-      inset: 0;
+    /* Playing state — waveform */
+    .qa-waveform {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      height: 36px;
     }
-    #qa-overlay.qa-playing #qa-video { display: block; }
+    .qa-waveform span {
+      display: block;
+      width: 4px;
+      border-radius: 2px;
+      background: var(--accent);
+      animation: wave 0.9s ease-in-out var(--d, 0s) infinite;
+    }
+    @keyframes wave {
+      0%,100% { height: 6px; opacity: 0.4; }
+      50% { height: 28px; opacity: 1; }
+    }
+    .qa-playing-label {
+      font-family: 'Syne', sans-serif;
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .qa-playing-sub {
+      font-size: 11px;
+      color: var(--text3);
+    }
 
     /* Space bar hint */
     .space-hint {
@@ -590,8 +608,23 @@
           <div class="qa-gen-question" id="qa-gen-question"></div>
         </div>
 
-        <!-- Response video plays here -->
-        <video id="qa-video" playsinline></video>
+        <!-- Playing state — audio waveform -->
+        <div class="qa-state" id="qa-playing">
+          <div class="qa-waveform">
+            <span style="--d:0s"></span>
+            <span style="--d:0.1s"></span>
+            <span style="--d:0.2s"></span>
+            <span style="--d:0.3s"></span>
+            <span style="--d:0.15s"></span>
+            <span style="--d:0.05s"></span>
+            <span style="--d:0.25s"></span>
+          </div>
+          <div class="qa-playing-label" id="qa-playing-name"></div>
+          <div class="qa-playing-sub">responding...</div>
+        </div>
+
+        <!-- Hidden audio element -->
+        <audio id="qa-audio"></audio>
       </div>
     </div>
 
@@ -807,11 +840,13 @@
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
 
-      const qaVideo = document.getElementById('qa-video');
-      qaVideo.src = data.videoUrl;
+      const qaAudio = document.getElementById('qa-audio');
+      qaAudio.src = data.audioUrl;
+      const activeSpeaker = currentScript[Math.min(Math.floor(pausedAt / 8), currentScript.length - 1)]?.speaker || '';
+      document.getElementById('qa-playing-name').textContent = activeSpeaker;
       showQAState('playing');
-      qaVideo.play();
-      qaVideo.onended = () => {
+      qaAudio.play();
+      qaAudio.onended = () => {
         closeQA();
         const debateVideo = document.getElementById('debate-video');
         debateVideo.currentTime = pausedAt;
@@ -828,32 +863,30 @@
   function showQAState(state) {
     const overlay = document.getElementById('qa-overlay');
     overlay.style.display = 'flex';
-    overlay.className = '';
+    overlay.style.background = 'rgba(0,0,0,0.82)';
 
     document.getElementById('qa-listening').classList.remove('active');
     document.getElementById('qa-generating').classList.remove('active');
-    document.getElementById('qa-video').style.display = 'none';
+    document.getElementById('qa-playing').classList.remove('active');
 
     if (state === 'listening') {
-      overlay.style.background = 'rgba(0,0,0,0.82)';
       document.getElementById('qa-listening').classList.add('active');
     } else if (state === 'generating') {
-      overlay.style.background = 'rgba(0,0,0,0.82)';
       document.getElementById('qa-generating').classList.add('active');
     } else if (state === 'playing') {
-      overlay.className = 'qa-playing';
-      overlay.style.background = 'transparent';
-      document.getElementById('qa-video').style.display = 'block';
+      document.getElementById('qa-playing').classList.add('active');
     }
   }
 
   function closeQA() {
     const overlay = document.getElementById('qa-overlay');
     overlay.style.display = 'none';
-    overlay.className = '';
-    document.getElementById('qa-video').src = '';
+    const qaAudio = document.getElementById('qa-audio');
+    qaAudio.pause();
+    qaAudio.src = '';
     document.getElementById('qa-listening').classList.remove('active');
     document.getElementById('qa-generating').classList.remove('active');
+    document.getElementById('qa-playing').classList.remove('active');
     qaActive = false;
     transcribedQuestion = '';
   }
